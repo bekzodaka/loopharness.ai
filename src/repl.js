@@ -45,14 +45,14 @@ loopharness commands (type a message to talk to the assistant, or use a slash co
 `.trim();
 
 export async function runRepl() {
-  const client = await ensureAuth();
+  await ensureAuth();
   console.log("loopharness — AI chat. Type /help for commands, /exit to quit.\n");
   if (!store.daemonPid()) {
     console.log("(no background daemon running — start one with /start so loops run when you close the chat)\n");
   }
 
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, prompt: "› " });
-  const history = []; // persists across turns within this session
+  let sessionId = null; // Claude Code session — resumed each turn so the conversation persists
 
   rl.prompt();
   for await (const line of rl) {
@@ -62,21 +62,21 @@ export async function runRepl() {
       continue;
     }
     if (input.startsWith("/")) {
-      if (await handleSlash(input, client)) break; // /exit
+      if (await handleSlash(input)) break; // /exit
       rl.prompt();
       continue;
     }
 
-    history.push({ role: "user", content: input });
     try {
-      const { text } = await runAgentTurn({
-        client,
+      const turn = await runAgentTurn({
         system: ROOT_SYSTEM,
-        messages: history,
-        ctx: { loopId: null, driveLoop: (child) => driveLoop(client, child) },
+        prompt: input,
+        resume: sessionId ?? undefined,
+        ctx: { loopId: null, driveLoop: (child) => driveLoop(child) },
         onText: (t) => process.stdout.write(t),
       });
-      if (text && !text.endsWith("\n")) process.stdout.write("\n");
+      sessionId = turn.sessionId ?? sessionId;
+      if (turn.text && !turn.text.endsWith("\n")) process.stdout.write("\n");
     } catch (err) {
       console.error(`\nError: ${err.message}`);
     }
@@ -86,7 +86,7 @@ export async function runRepl() {
   rl.close();
 }
 
-async function handleSlash(input, client) {
+async function handleSlash(input) {
   const [cmd, ...args] = input.slice(1).split(/\s+/);
   switch (cmd) {
     case "help":

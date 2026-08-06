@@ -7,41 +7,14 @@ import path from "node:path";
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "loopharness-tools-"));
 process.env.LOOPHARNESS_HOME = tmp;
 
-const { executeTool, allTools, CORE_TOOLS, LOOP_TOOLS } = await import("../src/tools.js");
+const { executeTool, LOOP_TOOLS } = await import("../src/tools.js");
 const store = await import("../src/store.js");
-
-test("toolset exposes the Agent-SDK-style core tools", () => {
-  const names = CORE_TOOLS.map((t) => t.name);
-  for (const t of ["bash", "read", "write", "edit", "glob", "grep"]) {
-    assert.ok(names.includes(t), `missing core tool ${t}`);
-  }
-});
 
 test("toolset exposes the loop primitives", () => {
   const names = LOOP_TOOLS.map((t) => t.name);
-  for (const t of ["spawn_loop", "wait_for_loop", "list_loops", "stop_loop"]) {
+  for (const t of ["spawn_loop", "wait_for_loop", "list_loops", "get_loop", "stop_loop", "read_loop_log"]) {
     assert.ok(names.includes(t), `missing loop tool ${t}`);
   }
-});
-
-test("bash tool runs a command", async () => {
-  const out = await executeTool("bash", { command: "echo hello-loops" });
-  assert.match(out, /hello-loops/);
-});
-
-test("write then read round-trips a file", async () => {
-  const p = path.join(tmp, "note.txt");
-  await executeTool("write", { file_path: p, content: "line one\nline two\n" });
-  const out = await executeTool("read", { file_path: p });
-  assert.match(out, /line one/);
-  assert.match(out, /line two/);
-});
-
-test("edit replaces an exact string", async () => {
-  const p = path.join(tmp, "edit.txt");
-  await executeTool("write", { file_path: p, content: "foo bar baz" });
-  await executeTool("edit", { file_path: p, old_string: "bar", new_string: "QUX" });
-  assert.equal(fs.readFileSync(p, "utf8"), "foo QUX baz");
 });
 
 test("spawn_loop provisions a finite child with a parent", async () => {
@@ -74,8 +47,14 @@ test("wait_for_loop rejects endless loops", async () => {
   await assert.rejects(() => executeTool("wait_for_loop", { loop_id: loop.id }), /endless/);
 });
 
-test("allTools includes server-side web tools", () => {
-  const types = allTools().map((t) => t.type).filter(Boolean);
-  assert.ok(types.includes("web_search_20260209"));
-  assert.ok(types.includes("web_fetch_20260209"));
+test("stop_loop stops and can delete a loop", async () => {
+  const loop = store.createLoop({
+    name: "stoppable",
+    type: "endless",
+    action: { kind: "bash", script: "true" },
+  });
+  await executeTool("stop_loop", { loop_id: loop.id });
+  assert.equal(store.getLoop(loop.id).status, "stopped");
+  await executeTool("stop_loop", { loop_id: loop.id, delete: true });
+  assert.equal(store.getLoop(loop.id), null);
 });
