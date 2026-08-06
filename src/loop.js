@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import * as store from "./store.js";
-import { runAgentTurn, MODEL } from "./agent.js";
+import { runAgentTurn, judgeYesNo } from "./agent.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -37,7 +37,7 @@ function iterationUserPrompt(loop) {
 }
 
 /** Run one iteration of a loop's action. Returns the result text. */
-export async function runIteration(client, loop) {
+export async function runIteration(loop) {
   loop.status = "running";
   loop.lastRunAt = new Date().toISOString();
   store.saveLoop(loop);
@@ -49,10 +49,9 @@ export async function runIteration(client, loop) {
       result = `exit=${code}\n${output}`.trim();
     } else {
       const { text } = await runAgentTurn({
-        client,
         system: iterationSystemPrompt(loop),
-        messages: [{ role: "user", content: iterationUserPrompt(loop) }],
-        ctx: { loopId: loop.id, driveLoop: (child) => driveLoop(client, child) },
+        prompt: iterationUserPrompt(loop),
+        ctx: { loopId: loop.id, driveLoop: (child) => driveLoop(child) },
       });
       result = text || "(agent produced no text)";
     }
@@ -69,7 +68,7 @@ export async function runIteration(client, loop) {
 }
 
 /** Check a finite loop's end condition. Returns { done, reason }. */
-export async function checkEndCondition(client, loop) {
+export async function checkEndCondition(loop) {
   if (loop.type === "endless") return { done: false };
   const ec = loop.endCondition;
   switch (ec.kind) {
@@ -85,40 +84,15 @@ export async function checkEndCondition(client, loop) {
       const { code } = await bash(ec.script, 60_000);
       return code === 0 ? { done: true, reason: "end-condition script exited 0" } : { done: false };
     }
-    case "agent": {
-      const response = await client.messages.parse({
-        model: MODEL,
-        max_tokens: 2048,
-        system:
-          "You judge whether a loop's end condition is satisfied. Answer strictly from the evidence given.",
-        messages: [
-          {
-            role: "user",
-            content:
-              `Loop "${loop.name}" has run ${loop.runCount} time(s).\n` +
-              `Latest result:\n${loop.lastResult ?? "(none)"}\n\n` +
-              `Recent journal:\n${store.readLog(loop.id, 20) || "(empty)"}\n\n` +
-              `End condition question: ${ec.prompt}\nIs the condition satisfied?`,
-          },
-        ],
-        output_config: {
-          format: {
-            type: "json_schema",
-            schema: {
-              type: "object",
-              properties: {
-                done: { type: "boolean" },
-                reason: { type: "string" },
-              },
-              required: ["done", "reason"],
-              additionalProperties: false,
-            },
-          },
-        },
+    case "agent":
+      return judgeYesNo({
+        system: "You judge whether a loop's end condition is satisfied. Answer strictly from the evidence given.",
+        prompt:
+          `Loop "${loop.name}" has run ${loop.runCount} time(s).\n` +
+          `Latest result:\n${loop.lastResult ?? "(none)"}\n\n` +
+          `Recent journal:\n${store.readLog(loop.id, 20) || "(empty)"}\n\n` +
+          `End condition question: ${ec.prompt}\nIs the condition satisfied?`,
       });
-      const verdict = response.parsed_output ?? { done: false, reason: "judge returned no output" };
-      return { done: verdict.done, reason: verdict.reason };
-    }
     default:
       return { done: false };
   }
@@ -136,7 +110,7 @@ function completeLoop(loop, reason) {
  * check the end condition; otherwise sleep briefly. Used by both the daemon
  * tick and inline driving from wait_for_loop.
  */
-export async function driveLoop(client, loop) {
+export async function driveLoop(loop) {
   const fresh = store.getLoop(loop.id);
   if (!fresh || fresh.status !== "active") {
     await new Promise((r) => setTimeout(r, 1000));
@@ -150,14 +124,14 @@ export async function driveLoop(client, loop) {
 
   // A finite loop can already be satisfied before its first/next run
   // (e.g. a date that has passed).
-  const pre = await checkEndCondition(client, fresh);
+  const pre = await checkEndCondition(fresh);
   if (pre.done) {
     completeLoop(fresh, pre.reason);
     return;
   }
 
-  await runIteration(client, fresh);
+  await runIteration(fresh);
 
-  const post = await checkEndCondition(client, fresh);
+  const post = await checkEndCondition(fresh);
   if (post.done) completeLoop(fresh, post.reason);
 }

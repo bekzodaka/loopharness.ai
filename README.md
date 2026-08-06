@@ -4,7 +4,7 @@
 
 ```
 brew install bekzodaka/tap/loopharness
-loopharness            # opens the Anthropic login page, then drops you into the chat
+loopharness            # reuses your Claude Code login (subscription), drops you into the chat
 ```
 
 > "Check my deploy every 2 minutes and ping me on Slack if it goes red, until it's green for 3 checks in a row."
@@ -75,12 +75,12 @@ Requires Node.js ≥ 18.17.
 loopharness
 ```
 
-On first launch loopharness signs you in to Anthropic:
+loopharness runs every agent turn through the [Claude Code](https://claude.com/claude-code) harness (via the Claude Agent SDK), so it **reuses your Claude Code login and bills your Claude Pro/Max subscription** — no API key and no per-token charges.
 
-- If the [`ant` CLI](https://platform.claude.com/docs/en/api/sdks/cli) is installed, it runs `ant auth login`, which **opens the Anthropic login page in your browser** and stores an OAuth profile — no API key to copy around.
-- Otherwise it opens the Anthropic Console so you can paste an API key, saved to `~/.loopharness/credentials.json` (mode `600`).
+- If you already use Claude Code on this machine, there is nothing to set up.
+- Otherwise `loopharness login` opens Claude Code so you can sign in with `/login`.
 
-You can also use it non-interactively by exporting `ANTHROPIC_API_KEY`.
+To bill Anthropic API credits instead of the subscription, set `LOOPHARNESS_USE_API=1` and export `ANTHROPIC_API_KEY`.
 
 ## Using it
 
@@ -135,7 +135,8 @@ Endless loops skip this check entirely and run until you stop them.
 |---------|---------|---------|
 | `LOOPHARNESS_HOME` | `~/.loopharness` | state, logs, credentials |
 | `LOOPHARNESS_MODEL` | `claude-opus-5` | model used by loop agents |
-| `ANTHROPIC_API_KEY` | — | non-interactive auth |
+| `LOOPHARNESS_USE_API` | — | set to `1` to bill API credits instead of the Claude subscription |
+| `ANTHROPIC_API_KEY` | — | API key for `LOOPHARNESS_USE_API=1` (ignored otherwise) |
 
 ## Contributing
 

@@ -24,7 +24,7 @@ export async function runDaemon() {
   process.on("SIGINT", () => process.exit(0));
   process.on("SIGTERM", () => process.exit(0));
 
-  const client = await ensureAuth({ interactive: false });
+  await ensureAuth({ interactive: false });
   console.log(`loopharness daemon running (pid ${process.pid}) — ticking every ${TICK_MS / 1000}s`);
 
   const inFlight = new Set();
@@ -33,7 +33,7 @@ export async function runDaemon() {
     for (const loop of store.listLoops()) {
       if (loop.status !== "active" || inFlight.has(loop.id)) continue;
       inFlight.add(loop.id);
-      driveLoop(client, loop)
+      driveLoop(loop)
         .catch((err) => store.appendLog(loop.id, `daemon error: ${err.message}`))
         .finally(() => inFlight.delete(loop.id));
     }
