@@ -1,0 +1,45 @@
+{
+  "name": "loopharness",
+  "version": "0.1.0",
+  "description": "Background loop runner with an AI chat CLI — create endless or temporary loops that run bash scripts or Claude agents on an interval, with user-defined end conditions.",
+  "type": "module",
+  "bin": {
+    "loopharness": "bin/loopharness.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "start": "node bin/loopharness.js"
+  },
+  "engines": {
+    "node": ">=18.17"
+  },
+  "keywords": [
+    "loop",
+    "cron",
+    "daemon",
+    "agent",
+    "anthropic",
+    "claude",
+    "automation",
+    "cli"
+  ],
+  "author": "Bekhzod Akilov",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bekzodaka/loopharness.ai.git"
+  },
+  "homepage": "https://github.com/bekzodaka/loopharness.ai#readme",
+  "bugs": {
+    "url": "https://github.com/bekzodaka/loopharness.ai/issues"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.115.0"
+  }
+}
